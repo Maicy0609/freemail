@@ -1,4 +1,4 @@
-import { count, desc, asc, eq, and, inArray, lt, sql } from "drizzle-orm";
+import { count, desc, asc, eq, and, inArray, lt, like, sql } from "drizzle-orm";
 // fix: 将数据库类型从 LibSQLDatabase 更改为 DrizzleD1Database，以匹配 Cloudflare D1
 import { DrizzleD1Database } from "drizzle-orm/d1";
 // refactor: 更新 schema 的导入路径
@@ -60,6 +60,38 @@ export async function getEmailsByMessageTo(
 
     return await query.execute();
   } catch (e) {
+    return [];
+  }
+}
+
+export interface AddressHistoryRow {
+  address: string;
+  count: number;
+  lastReceivedAt: number;
+}
+
+// 管理后台：按收件地址聚合，列出收到过邮件的地址及其统计
+export async function getAddressHistory(
+  db: DrizzleD1Database,
+  options: { search?: string; limit?: number; offset?: number } = {},
+): Promise<AddressHistoryRow[]> {
+  const { search, limit = 50, offset = 0 } = options;
+  try {
+    return await db
+      .select({
+        address: emails.messageTo,
+        count: sql<number>`count(*)`,
+        lastReceivedAt: sql<number>`max(${emails.createdAt})`,
+      })
+      .from(emails)
+      .where(search ? like(emails.messageTo, `%${search}%`) : undefined)
+      .groupBy(emails.messageTo)
+      .orderBy(desc(sql`max(${emails.createdAt})`))
+      .limit(limit)
+      .offset(offset)
+      .execute();
+  } catch (e) {
+    console.error(e);
     return [];
   }
 }

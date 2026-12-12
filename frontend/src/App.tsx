@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Home } from "./pages/Home.tsx";
 import { ApiDocs } from "./pages/ApiDocs.tsx";
+import { Admin } from "./pages/Admin.tsx";
 // MailDetail 组件不再作为独立页面，因此移除其路由
 // import { MailDetail } from './pages/MailDetail.tsx';
 // import { About } from './pages/About.tsx';  // 移除
@@ -92,6 +93,7 @@ function App() {
             <Route element={<Layout />}>
               <Route path="/" element={<Home />} />
               <Route path="/api-docs" element={<ApiDocs />} />
+              <Route path="/admin" element={<Admin />} />
               {/* 移除 /mails/:id, /about, /privacy, /terms 路由 */}
             </Route>
           </Routes>

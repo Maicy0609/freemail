@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { serveStatic } from 'hono/cloudflare-workers';
 import { cors } from 'hono/cors';
 // 导入数据库相关的模块
-import { deleteEmails, findEmailById, getEmailsByMessageTo, insertEmail, deleteExpiredEmails, insertApiKey, getSiteStats, incrementEmailsReceived, incrementApiKeysCreated, incrementAddressesCreated, incrementDailyAddressesCreated, incrementDailyEmailsReceived, incrementDailyApiKeysCreated, getMailboxMetaByAddress, incrementAndGetApiRateWindowCount } from './database/dao';
+import { deleteEmails, findEmailById, getEmailsByMessageTo, insertEmail, deleteExpiredEmails, insertApiKey, getSiteStats, incrementEmailsReceived, incrementApiKeysCreated, incrementAddressesCreated, incrementDailyAddressesCreated, incrementDailyEmailsReceived, incrementDailyApiKeysCreated, getMailboxMetaByAddress, incrementAndGetApiRateWindowCount, getAddressHistory } from './database/dao';
 import { getD1DB } from './database/db';
 import { InsertEmail, insertEmailSchema } from './database/schema';
 import { nanoid } from 'nanoid/non-secure';
@@ -49,6 +49,7 @@ export interface Env {
   ENABLE_OPENAPI?: string;
   SITE_ENABLED?: string;
   MAICY_FORWARD_TO?: string;
+  ADMIN_PASSWORD?: string;
   SEND_CHANNEL?: string;
   SEND_EMAIL?: SendEmail;
 }
@@ -516,6 +517,25 @@ app.get('/config', (c) => {
     sendChannel: sendChannel || '',
     senderEmail: sendChannel ? c.env.SENDER_EMAIL : '',
   });
+});
+
+// 管理后台：收到过邮件的地址历史（需要 ADMIN_PASSWORD）
+api.get('/addresses', async (c) => {
+  const adminPassword = c.env.ADMIN_PASSWORD;
+  if (!adminPassword) {
+    return c.json({ code: 'ADMIN_DISABLED', message: 'Admin access is not configured' }, 403);
+  }
+  if (c.req.header('X-Admin-Password') !== adminPassword) {
+    return c.json({ code: 'ADMIN_UNAUTHORIZED', message: 'Invalid admin password' }, 401);
+  }
+
+  const search = c.req.query('search')?.trim() || undefined;
+  const limit = Math.min(Math.max(Number.parseInt(c.req.query('limit') ?? '', 10) || 50, 1), 200);
+  const offset = Math.max(Number.parseInt(c.req.query('offset') ?? '', 10) || 0, 0);
+
+  const db = getD1DB(c.env.DB);
+  const addresses = await getAddressHistory(db, { search, limit, offset });
+  return c.json({ addresses });
 });
 
 // 站点统计数据接口（公开）

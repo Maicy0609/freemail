@@ -77,6 +77,11 @@ export function Header() {
         </Link>
         <nav className="flex items-center">
           {/* 导航链接 */}
+          <Link
+            to="/admin"
+            className="ml-3 md:ml-8 text-sm md:text-base hover:text-cyan-400">
+            {t("Admin")}
+          </Link>
           <a
             className="ml-3 md:ml-8"
             target="_blank"

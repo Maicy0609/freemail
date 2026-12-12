@@ -173,3 +173,36 @@ export async function unlockSite(
 
   return response.json();
 }
+
+// 管理后台：收到过邮件的地址历史
+export interface AddressHistoryItem {
+  address: string;
+  count: number;
+  lastReceivedAt: number;
+}
+
+export async function getAddressHistory(params: {
+  password: string;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<AddressHistoryItem[]> {
+  const qs = new URLSearchParams();
+  if (params.search) qs.set("search", params.search);
+  qs.set("limit", String(params.limit ?? 50));
+  qs.set("offset", String(params.offset ?? 0));
+
+  const response = await fetch(`${API_BASE_URL}/addresses?${qs.toString()}`, {
+    headers: { "X-Admin-Password": params.password },
+  });
+
+  if (!response.ok) {
+    const errorData = (await response.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    throw new Error(errorData.message || "Failed to fetch address history");
+  }
+
+  const data = (await response.json()) as { addresses: AddressHistoryItem[] };
+  return data.addresses;
+}
