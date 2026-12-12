@@ -48,6 +48,7 @@ export interface Env {
   SHOW_AFF?: string;
   ENABLE_OPENAPI?: string;
   SITE_ENABLED?: string;
+  MAICY_FORWARD_TO?: string;
   SEND_CHANNEL?: string;
   SEND_EMAIL?: SendEmail;
 }
@@ -602,6 +603,20 @@ export default {
     if (!isSiteEnabled(env)) {
       console.log('站点已关闭，忽略来信:', message.to);
       return;
+    }
+
+    // maicy.ccwu.cc 的来信全部转发到指定邮箱；MAICY_FORWARD_TO 可在 Cloudflare 面板修改
+    const recipientDomain = message.to.split('@')[1]?.toLowerCase();
+    if (env.MAICY_FORWARD_TO && recipientDomain === 'maicy.ccwu.cc') {
+      try {
+        await message.forward(env.MAICY_FORWARD_TO);
+        console.log('已转发邮件:', message.to, '->', env.MAICY_FORWARD_TO);
+        return;
+      } catch (e: any) {
+        console.error('转发邮件失败:', e);
+        message.setReject(`邮件转发失败: ${e.message}`);
+        return;
+      }
     }
 
     try {
