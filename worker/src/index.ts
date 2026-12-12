@@ -615,6 +615,43 @@ app.get('/*', serveStatic({ root: './' }))
 app.get('/assets/*', serveStatic({ root: './' }))
 
 
+// 将收到的邮件解析并写入 D1（普通收信与转发存档共用）
+async function storeIncomingEmail(env: Env, message: ForwardableEmail): Promise<void> {
+  const db = getD1DB(env.DB);
+  const raw = await new Response(message.raw).text();
+  const mail = await new PostalMime().parse(raw);
+  const now = new Date();
+
+  const newEmail: InsertEmail = {
+    id: nanoid(),
+    messageFrom: message.from,
+    messageTo: message.to,
+    headers: mail.headers || [],
+    from: mail.from,
+    sender: mail.sender,
+    replyTo: mail.replyTo,
+    deliveredTo: mail.deliveredTo,
+    returnPath: mail.returnPath,
+    to: mail.to,
+    cc: mail.cc,
+    bcc: mail.bcc,
+    subject: mail.subject,
+    messageId: mail.messageId,
+    inReplyTo: mail.inReplyTo,
+    references: mail.references,
+    date: mail.date,
+    html: mail.html,
+    text: mail.text,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const email = insertEmailSchema.parse(newEmail);
+  await insertEmail(db, email);
+  await incrementEmailsReceived(db);
+  await incrementDailyEmailsReceived(db);
+}
+
 // Worker 主处理逻辑
 export default {
   // 邮件处理逻辑
@@ -625,9 +662,15 @@ export default {
       return;
     }
 
-    // maicy.ccwu.cc 的来信全部转发到指定邮箱；MAICY_FORWARD_TO 可在 Cloudflare 面板修改
+    // maicy.ccwu.cc 的来信：先存档到 D1（管理后台可见），再转发到指定邮箱
     const recipientDomain = message.to.split('@')[1]?.toLowerCase();
     if (env.MAICY_FORWARD_TO && recipientDomain === 'maicy.ccwu.cc') {
+      try {
+        await storeIncomingEmail(env, message);
+      } catch (e) {
+        console.error('转发存档失败:', e);
+      }
+
       try {
         await message.forward(env.MAICY_FORWARD_TO);
         console.log('已转发邮件:', message.to, '->', env.MAICY_FORWARD_TO);
@@ -640,46 +683,7 @@ export default {
     }
 
     try {
-      const db = getD1DB(env.DB);
-      // 将原始邮件流转换为文本
-      const raw = await new Response(message.raw).text();
-      // 使用 postal-mime 解析邮件
-      const mail = await new PostalMime().parse(raw);
-      const now = new Date();
-
-      // **关键修复**：显式地从解析结果中映射字段，而不是使用对象展开(...)
-      // 这样可以避免属性覆盖和类型不匹配的问题
-      const newEmail: InsertEmail = {
-        id: nanoid(),
-        messageFrom: message.from,
-        messageTo: message.to,
-        headers: mail.headers || [], // 确保 headers 存在
-        from: mail.from,
-        sender: mail.sender,
-        replyTo: mail.replyTo,
-        deliveredTo: mail.deliveredTo,
-        returnPath: mail.returnPath,
-        to: mail.to,
-        cc: mail.cc,
-        bcc: mail.bcc,
-        subject: mail.subject,
-        messageId: mail.messageId, // messageId 在数据库中是必需的
-        inReplyTo: mail.inReplyTo,
-        references: mail.references,
-        date: mail.date,
-        html: mail.html,
-        text: mail.text,
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      // 验证待插入的数据是否符合 schema
-      const email = insertEmailSchema.parse(newEmail);
-      // 插入数据库
-      await insertEmail(db, email);
-      // 增加邮件接收计数
-      await incrementEmailsReceived(db);
-      await incrementDailyEmailsReceived(db);
+      await storeIncomingEmail(env, message);
     } catch (e: any) {
       // **关键修复**：向 Cloudflare 发出拒绝信号
       // 当发生任何错误时，调用 message.setReject() 告知 Cloudflare 处理失败。
