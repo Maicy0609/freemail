@@ -206,3 +206,70 @@ export async function getAddressHistory(params: {
   const data = (await response.json()) as { addresses: AddressHistoryItem[] };
   return data.addresses;
 }
+
+// 管理后台：API Key 列表
+export interface AdminApiKeyItem {
+  id: string;
+  name: string | null;
+  keyLast6: string;
+  keyPrefix: string;
+  isActive: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export async function getAdminApiKeys(
+  password: string,
+): Promise<AdminApiKeyItem[]> {
+  const response = await fetch(`${API_BASE_URL}/admin/api-keys`, {
+    headers: { "X-Admin-Password": password },
+  });
+  if (!response.ok) {
+    const errorData = (await response.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    throw new Error(errorData.message || "Failed to fetch API keys");
+  }
+  const data = (await response.json()) as { data: AdminApiKeyItem[] };
+  return data.data;
+}
+
+export async function deleteAdminApiKey(
+  password: string,
+  id: string,
+): Promise<void> {
+  const response = await fetch(
+    `${API_BASE_URL}/admin/api-keys/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+      headers: { "X-Admin-Password": password },
+    },
+  );
+  if (!response.ok) {
+    const errorData = (await response.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    throw new Error(errorData.message || "Failed to delete API key");
+  }
+}
+
+export async function deleteAddressEmails(
+  password: string,
+  address: string,
+): Promise<number> {
+  const response = await fetch(
+    `${API_BASE_URL}/admin/addresses/${encodeURIComponent(address)}/emails`,
+    {
+      method: "DELETE",
+      headers: { "X-Admin-Password": password },
+    },
+  );
+  if (!response.ok) {
+    const errorData = (await response.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    throw new Error(errorData.message || "Failed to delete emails");
+  }
+  const data = (await response.json()) as { deleted: number };
+  return data.deleted;
+}

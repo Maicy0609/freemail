@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import { serveStatic } from 'hono/cloudflare-workers';
 import { cors } from 'hono/cors';
 // 导入数据库相关的模块
-import { deleteEmails, findEmailById, getEmailsByMessageTo, insertEmail, deleteExpiredEmails, insertApiKey, getSiteStats, incrementEmailsReceived, incrementApiKeysCreated, incrementAddressesCreated, incrementDailyAddressesCreated, incrementDailyEmailsReceived, incrementDailyApiKeysCreated, getMailboxMetaByAddress, incrementAndGetApiRateWindowCount, getAddressHistory } from './database/dao';
+import { deleteEmails, findEmailById, getEmailsByMessageTo, insertEmail, deleteExpiredEmails, insertApiKey, getSiteStats, incrementEmailsReceived, incrementApiKeysCreated, incrementAddressesCreated, incrementDailyAddressesCreated, incrementDailyEmailsReceived, incrementDailyApiKeysCreated, getMailboxMetaByAddress, incrementAndGetApiRateWindowCount, getAddressHistory, listApiKeys, deleteApiKeyById, deleteEmailsByAddress } from './database/dao';
 import { getD1DB } from './database/db';
 import { InsertEmail, insertEmailSchema } from './database/schema';
 import { nanoid } from 'nanoid/non-secure';
@@ -56,6 +57,18 @@ export interface Env {
 
 // 初始化 Hono 应用
 const app = new Hono<{ Bindings: Env }>();
+
+// 管理后台鉴权：返回 null 表示通过，否则返回错误响应
+function adminGuard(c: Context<{ Bindings: Env }>): Response | null {
+  const adminPassword = c.env.ADMIN_PASSWORD;
+  if (!adminPassword) {
+    return c.json({ code: 'ADMIN_DISABLED', message: 'Admin access is not configured' }, 403);
+  }
+  if (c.req.header('X-Admin-Password') !== adminPassword) {
+    return c.json({ code: 'ADMIN_UNAUTHORIZED', message: 'Invalid admin password' }, 401);
+  }
+  return null;
+}
 
 // 配置 CORS
 app.use('/api/v1/*', cors());
@@ -536,6 +549,49 @@ api.get('/addresses', async (c) => {
   const db = getD1DB(c.env.DB);
   const addresses = await getAddressHistory(db, { search, limit, offset });
   return c.json({ addresses });
+});
+
+// 管理后台：API Key 列表（含明文最后 6 位，用于区分）
+api.get('/admin/api-keys', async (c) => {
+  const denied = adminGuard(c);
+  if (denied) return denied;
+
+  const db = getD1DB(c.env.DB);
+  const keys = await listApiKeys(db);
+  return c.json({
+    data: keys.map((k) => ({
+      id: k.id,
+      name: k.name,
+      keyLast6: k.key.slice(-6),
+      keyPrefix: k.keyPrefix,
+      isActive: k.isActive,
+      createdAt: k.createdAt.toISOString(),
+      lastUsedAt: k.lastUsedAt ? k.lastUsedAt.toISOString() : null,
+    })),
+  });
+});
+
+// 管理后台：删除 API Key
+api.delete('/admin/api-keys/:id', async (c) => {
+  const denied = adminGuard(c);
+  if (denied) return denied;
+
+  const db = getD1DB(c.env.DB);
+  const removed = await deleteApiKeyById(db, c.req.param('id'));
+  if (!removed) {
+    return c.json({ code: 'NOT_FOUND', message: 'API Key not found' }, 404);
+  }
+  return c.json({ success: true });
+});
+
+// 管理后台：删除某个地址的全部邮件历史
+api.delete('/admin/addresses/:address/emails', async (c) => {
+  const denied = adminGuard(c);
+  if (denied) return denied;
+
+  const db = getD1DB(c.env.DB);
+  const deleted = await deleteEmailsByAddress(db, c.req.param('address'));
+  return c.json({ success: true, deleted });
 });
 
 // 站点统计数据接口（公开）

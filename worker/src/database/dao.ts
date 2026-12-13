@@ -218,6 +218,38 @@ export async function insertApiKey(db: DrizzleD1Database, apiKey: InsertApiKey) 
   }
 }
 
+// 管理后台：列出所有 API Key（按创建时间倒序）
+export async function listApiKeys(db: DrizzleD1Database) {
+  try {
+    return await db.select().from(apiKeys).orderBy(desc(apiKeys.createdAt)).execute();
+  } catch (e) {
+    console.error('listApiKeys error:', e);
+    return [];
+  }
+}
+
+// 管理后台：删除指定 API Key
+export async function deleteApiKeyById(db: DrizzleD1Database, id: string) {
+  try {
+    const result = await db.delete(apiKeys).where(eq(apiKeys.id, id)).execute();
+    return result.rowsAffected > 0;
+  } catch (e) {
+    console.error('deleteApiKeyById error:', e);
+    return false;
+  }
+}
+
+// 管理后台：删除某个收件地址的全部邮件
+export async function deleteEmailsByAddress(db: DrizzleD1Database, address: string) {
+  try {
+    const result = await db.delete(emails).where(eq(emails.messageTo, address)).execute();
+    return result.rowsAffected;
+  } catch (e) {
+    console.error('deleteEmailsByAddress error:', e);
+    return 0;
+  }
+}
+
 // ==================== Mailbox 相关函数 ====================
 
 /**
