@@ -356,6 +356,9 @@ function generateApiKey(): string {
 
 // 创建 API Key 接口（需要 Turnstile 验证）
 api.post('/api-keys', requireOpenApi, turnstile, async (c) => {
+  const denied = adminGuard(c);
+  if (denied) return denied;
+
   const db = getD1DB(c.env.DB);
   const body = c.get('parsedBody') as { name?: string };
 

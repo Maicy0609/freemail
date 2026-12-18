@@ -27,6 +27,7 @@ export function ApiDocs() {
   const [isCreating, setIsCreating] = useState(false);
   const [createdApiKey, setCreatedApiKey] = useState<string | null>(null);
   const [keyName, setKeyName] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
   const [showPromoModal, setShowPromoModal] = useState(() => {
     if (!config.showAff) return false;
     const hasShown = localStorage.getItem("nbility_promo_shown");
@@ -263,12 +264,18 @@ API requests are rate limited based on your API Key configuration. Default limit
       return;
     }
 
+    if (!adminPassword.trim()) {
+      toast.error("请输入管理员密码");
+      return;
+    }
+
     setIsCreating(true);
     try {
       const response = await fetch("/api/api-keys", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "X-Admin-Password": adminPassword.trim(),
         },
         body: JSON.stringify({
           token: turnstileToken,
@@ -512,6 +519,18 @@ API requests are rate limited based on your API Key configuration. Default limit
                       className="w-full md:w-1/2 px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
                     />
                   </div>
+                  <div>
+                    <label className="block text-sm text-gray-400 mb-2">
+                      管理员密码
+                    </label>
+                    <input
+                      type="password"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="创建 API Key 需要管理员密码"
+                      className="w-full md:w-1/2 px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                    />
+                  </div>
                   {config.turnstileEnabled && (
                     <div>
                       <label className="block text-sm text-gray-400 mb-2">
@@ -531,6 +550,7 @@ API requests are rate limited based on your API Key configuration. Default limit
                     disabled={
                       !config.openApiEnabled ||
                       (config.turnstileEnabled && !turnstileToken) ||
+                      !adminPassword.trim() ||
                       isCreating
                     }
                     className="px-6 py-2.5 bg-cyan-600 hover:bg-cyan-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded-lg font-medium transition-colors">
